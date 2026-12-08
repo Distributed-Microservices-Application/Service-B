@@ -6,10 +6,19 @@ export function loadConfig(env = process.env) {
     throw new Error(`PORT must be a valid TCP port, got ${env.PORT}`);
   }
 
+  const kafkaBrokers = (env.KAFKA_BROKERS ?? 'localhost:9092')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+
   return {
     port,
     connectionString:
       env.DATABASE_URL ??
       'postgres://postgres:postgres@localhost:5432/sums',
+    kafkaBrokers,
+    kafkaTopic: env.KAFKA_TOPIC ?? 'service-a.sums',
+    kafkaGroupId: env.KAFKA_GROUP_ID ?? 'service-b-sum-consumer',
+    kafkaClientId: env.KAFKA_CLIENT_ID ?? 'service-b',
   };
 }
