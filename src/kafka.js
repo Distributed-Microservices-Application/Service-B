@@ -1,6 +1,7 @@
 import { Kafka } from 'kafkajs';
 
 import { parseAmount } from './amount.js';
+import { metrics as defaultMetrics } from './metrics.js';
 
 const RETRY_DELAY_MS = 2_000;
 
@@ -8,7 +9,7 @@ const RETRY_DELAY_MS = 2_000;
  * Create a Kafka consumer that reads sum events published by Service-A and
  * applies them to the repository.
  */
-export function createKafkaConsumer(config, repository, logger = console) {
+export function createKafkaConsumer(config, repository, logger = console, { metrics = defaultMetrics } = {}) {
   const kafka = new Kafka({
     clientId: config.kafkaClientId,
     brokers: config.kafkaBrokers,
@@ -42,6 +43,7 @@ export function createKafkaConsumer(config, repository, logger = console) {
             raw,
             error: error.message,
           });
+          metrics.kafkaMessagesTotal.inc({ result: 'invalid_json' });
           return;
         }
 
@@ -53,10 +55,17 @@ export function createKafkaConsumer(config, repository, logger = console) {
             offset: message.offset,
             payload,
           });
+          metrics.kafkaMessagesTotal.inc({ result: 'invalid' });
           return;
         }
 
         const total = await repository.addToTotal(amount);
+        metrics.kafkaMessagesTotal.inc({ result: 'applied' });
+        metrics.addOperationsTotal.inc({ source: 'kafka' });
+        const numeric = Number(total);
+        if (Number.isFinite(numeric)) {
+          metrics.runningTotal.set(numeric);
+        }
         logger.log(
           `applied kafka sum amount=${amount} partition=${partition} offset=${message.offset} total=${total}`,
         );
